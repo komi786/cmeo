@@ -141,10 +141,17 @@
     <!-- http://purl.obolibrary.org/obo/STATO_0000102 -->
 
     <owl:ObjectProperty rdf:about="http://purl.obolibrary.org/obo/STATO_0000102">
+        <rdfs:subPropertyOf rdf:resource="http://www.w3.org/2002/07/owl#topObjectProperty"/>
         <owl:propertyChainAxiom rdf:parseType="Collection">
             <rdf:Description rdf:about="http://purl.obolibrary.org/obo/BFO_0000055"/>
             <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RO_0000059"/>
         </owl:propertyChainAxiom>
+        <obo:IAO_0000115 xml:lang="en">relationship between a planned process and the plan specification that it carries out; it is defined as equivalent to the composed relationship (realizes o concretizes)</obo:IAO_0000115>
+        <obo:IAO_0000117>Alejandra Gonzalez-Beltran</obo:IAO_0000117>
+        <obo:IAO_0000117>Orlaith Burke</obo:IAO_0000117>
+        <obo:IAO_0000117>Philippe Rocca-Serra</obo:IAO_0000117>
+        <obo:IAO_0000119>AGB</obo:IAO_0000119>
+        <rdfs:label>executes</rdfs:label>
     </owl:ObjectProperty>
     
 

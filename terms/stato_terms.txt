@@ -8,6 +8,7 @@ http://purl.obolibrary.org/obo/STATO_0000068
 http://purl.obolibrary.org/obo/STATO_0000087
 http://purl.obolibrary.org/obo/STATO_0000088
 http://purl.obolibrary.org/obo/STATO_0000090
+http://purl.obolibrary.org/obo/STATO_0000102
 http://purl.obolibrary.org/obo/STATO_0000113
 http://purl.obolibrary.org/obo/STATO_0000129
 http://purl.obolibrary.org/obo/STATO_0000150

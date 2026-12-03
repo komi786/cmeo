@@ -123,3 +123,9 @@ http://semanticscience.org/resource/SIO_000133
 http://semanticscience.org/resource/SIO_000255
 http://semanticscience.org/resource/SIO_000726
 http://semanticscience.org/resource/SIO_001110
+http://purl.obolibrary.org/obo/OBI_0002561
+http://purl.obolibrary.org/obo/OBI_0002558
+http://purl.obolibrary.org/obo/OBI_0002559
+http://purl.obolibrary.org/obo/OBI_0002428
+http://purl.obolibrary.org/obo/OBI_0002455
+http://purl.obolibrary.org/obo/OBI_0500003
