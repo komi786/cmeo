@@ -209,9 +209,27 @@
     
 
 
+    <!-- http://purl.obolibrary.org/obo/OBI_0000071 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/OBI_0000071"/>
+    
+
+
     <!-- http://purl.obolibrary.org/obo/OBI_0000649 -->
 
     <owl:Class rdf:about="http://purl.obolibrary.org/obo/OBI_0000649"/>
+    
+
+
+    <!-- http://purl.obolibrary.org/obo/OBI_0000673 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/OBI_0000673"/>
+    
+
+
+    <!-- http://purl.obolibrary.org/obo/OBI_0200000 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/OBI_0200000"/>
     
 
 
@@ -398,6 +416,33 @@ https://github.com/scipy/scipy/blob/v0.15.1/scipy/stats/stats.py#L586</obo:STATO
 http://hosho.ees.hokudai.ac.jp/~kubo/Rdoc/library/e1071/html/skewness.html</obo:STATO_0000041>
         <obo:STATO_0000391 xml:lang="en">http://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html#scipy.stats.skew</obo:STATO_0000391>
         <rdfs:label xml:lang="en">skewness</rdfs:label>
+    </owl:Class>
+    
+
+
+    <!-- http://purl.obolibrary.org/obo/STATO_0000077 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/STATO_0000077">
+        <rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/OBI_0200000"/>
+        <rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/STATO_0000191"/>
+        <obo:IAO_0000114 rdf:resource="http://purl.obolibrary.org/obo/IAO_0000122"/>
+        <obo:IAO_0000115 xml:lang="en">Shapiro-Wilk test is a goodness of fit test which evaluates the null hypothesis that the sample is drawn from a population following a normal distribution</obo:IAO_0000115>
+        <obo:IAO_0000117 xml:lang="en">Alejandra Gonzalez-Beltran</obo:IAO_0000117>
+        <obo:IAO_0000117>Orlaith Burke</obo:IAO_0000117>
+        <obo:IAO_0000117 xml:lang="en">Philippe Rocca-Serra</obo:IAO_0000117>
+        <obo:IAO_0000118>S-W test</obo:IAO_0000118>
+        <obo:IAO_0000119 xml:lang="en">STATO, adapted from wikipedia (https://en.wikipedia.org/wiki/Shapiro–Wilk_test)</obo:IAO_0000119>
+        <obo:STATO_0000032 xml:lang="en"></obo:STATO_0000032>
+        <obo:STATO_0000041>shapiro.test(x) function, where x is a numeric vector
+
+https://stat.ethz.ch/R-manual/R-devel/library/stats/html/shapiro.test.html</obo:STATO_0000041>
+        <obo:STATO_0000391 xml:lang="en">scipy.stats.shapiro(x, a=None, reta=False)
+
+http://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.shapiro.html#scipy.stats.shapiro
+
+source:
+https://github.com/scipy/scipy/blob/v0.15.1/scipy/stats/morestats.py#L944</obo:STATO_0000391>
+        <rdfs:label xml:lang="en">Shapiro-Wilk test</rdfs:label>
     </owl:Class>
     
 
@@ -630,6 +675,21 @@ https://www.wolframalpha.com/share/clip?f=d41d8cd98f00b204e9800998ecf8427efdcsig
     
 
 
+    <!-- http://purl.obolibrary.org/obo/STATO_0000191 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/STATO_0000191">
+        <rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/OBI_0000673"/>
+        <obo:IAO_0000114 rdf:resource="http://purl.obolibrary.org/obo/IAO_0000122"/>
+        <obo:IAO_0000115 xml:lang="en">a goodness of fit statistical test is a statistical test which aim to evaluate if a sample distribution can be considered equivalent to a theoretical distribution used as input</obo:IAO_0000115>
+        <obo:IAO_0000117 xml:lang="en">Alejandra Gonzalez-Beltran</obo:IAO_0000117>
+        <obo:IAO_0000117>Orlaith Burke</obo:IAO_0000117>
+        <obo:IAO_0000117 xml:lang="en">Philippe Rocca-Serra</obo:IAO_0000117>
+        <obo:STATO_0000032 xml:lang="en"></obo:STATO_0000032>
+        <rdfs:label>goodness of fit statistical test</rdfs:label>
+    </owl:Class>
+    
+
+
     <!-- http://purl.obolibrary.org/obo/STATO_0000237 -->
 
     <owl:Class rdf:about="http://purl.obolibrary.org/obo/STATO_0000237">
@@ -841,6 +901,24 @@ Wolfram Alpha</obo:IAO_0000119>
         <obo:IAO_0000118>%</obo:IAO_0000118>
         <obo:IAO_0000119>COKA/SEVCO/STATO</obo:IAO_0000119>
         <rdfs:label>percentage</rdfs:label>
+    </owl:Class>
+    
+
+
+    <!-- http://purl.obolibrary.org/obo/STATO_0000700 -->
+
+    <owl:Class rdf:about="http://purl.obolibrary.org/obo/STATO_0000700">
+        <rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/OBI_0000071"/>
+        <obo:IAO_0000115 xml:lang="en">A hypothesis testing measure that represents the probability of obtaining a result at least as far from the value actually obtained as the value expected, assuming the null hypothesis is true.</obo:IAO_0000115>
+        <obo:IAO_0000116 xml:lang="en">Within the frequentist framework, a p-value is typically a p-value for two-sided test and the criterion for rejecting the null hypothesis is typically expressed as a p-value that is less than an alpha setting divided by 2. In some cases, the p-value is a p-value for one-sided test, and the criterion for rejecting the null hypothesis is typically expressed as a p-value that is less than an alpha setting. A p-value is preferably coded more precisely as a p-value for two-sided test or a p-value for one-sided test rather than using the code for p-value without specification. The code for p-value (without specification) may be used in contexts where the p-value reported is ambiguous.
+
+Within the Bayesian framework, use the posterior predictive p-value.</obo:IAO_0000116>
+        <obo:IAO_0000118 xml:lang="en">P value</obo:IAO_0000118>
+        <obo:IAO_0000118 xml:lang="en">P-value</obo:IAO_0000118>
+        <obo:IAO_0000118 xml:lang="en">PValue</obo:IAO_0000118>
+        <obo:IAO_0000118 xml:lang="en">p value</obo:IAO_0000118>
+        <obo:IAO_0000119 xml:lang="en">SEVCO group</obo:IAO_0000119>
+        <rdfs:label xml:lang="en">p-value</rdfs:label>
     </owl:Class>
     
 

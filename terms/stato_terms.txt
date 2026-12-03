@@ -5,6 +5,7 @@ http://purl.obolibrary.org/obo/STATO_0000033
 http://purl.obolibrary.org/obo/STATO_0000039
 http://purl.obolibrary.org/obo/STATO_0000047
 http://purl.obolibrary.org/obo/STATO_0000068
+http://purl.obolibrary.org/obo/STATO_0000077
 http://purl.obolibrary.org/obo/STATO_0000087
 http://purl.obolibrary.org/obo/STATO_0000088
 http://purl.obolibrary.org/obo/STATO_0000090
@@ -24,3 +25,4 @@ http://purl.obolibrary.org/obo/STATO_0000252
 http://purl.obolibrary.org/obo/STATO_0000258
 http://purl.obolibrary.org/obo/STATO_0000401
 http://purl.obolibrary.org/obo/STATO_0000639
+http://purl.obolibrary.org/obo/STATO_0000700
