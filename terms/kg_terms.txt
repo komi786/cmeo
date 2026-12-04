@@ -1,4 +1,4 @@
-# IRIs used by the KG code (queries/code_base/utils.py). Keep in sync with _ONTOLOGY_TERM_IRIS and DUO_TERMS.
+# IRIs used by the KG code (cohortvarMatcher, src/utils.py). Keep in sync with _ONTOLOGY_TERM_IRIS and DUO_TERMS.
 http://purl.obolibrary.org/obo/BFO_0000029
 http://purl.obolibrary.org/obo/BFO_0000050
 http://purl.obolibrary.org/obo/BFO_0000051

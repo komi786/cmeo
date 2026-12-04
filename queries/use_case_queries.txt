@@ -1,5 +1,5 @@
 Competency question queries for the CMEO knowledge graph
-Updated 2026-10-14 for CMEO release 2026-10-14.
+Updated 2026-12-04 for CMEO release 2026-12-04 (v1.0.2).
 
 All ontology terms are now real OBO / SIO IRIs (obo:XXX_0000000). Earlier versions used
 made-up IRIs such as obi.owl/protocol or cmeo:has_value, which no longer match the graph.
@@ -22,7 +22,7 @@ Terms used below
   obo:IAO_0000136    is about
   obo:IAO_0000219    denotes
   obo:IAO_0000235    denoted by
-  obo:RO_0000058     is concretized as
+  obo:STATO_0000102  executes
   obo:RO_0002234     has output
   obo:RO_0000053     has characteristic
   obo:OBI_0000293    has specified input
@@ -32,7 +32,8 @@ Terms used below
   obo:OBI_0001927    specifies value of
   obo:IAO_0000039    has measurement unit label
   sio:SIO_000008     has attribute
-  sio:SIO_000255     has annotation
+  sio:SIO_000255     has annotation (links a data element or value to its codes)
+  obo:IAO_0020020    code set
   obo:OBCS_0000107   randomized controlled trial design
   obo:OBI_0000272    protocol
   obo:IAO_0000005    objective specification
@@ -42,6 +43,7 @@ Terms used below
   obo:OBI_0002555    age group inclusion criterion
   obo:OBI_0002556    minimum age value specification
   obo:OBI_0002557    maximum age value specification
+  obo:OBI_0600004    human subject enrollment
   obo:OBI_0000181    population
   obo:CMEO_0000072   intervention specification
   obo:CMEO_0000071   comparator specification
@@ -131,9 +133,10 @@ WHERE {
                   obo:BFO_0000051 ?prot .
     ?prot a obo:OBI_0000272 ;
           obo:BFO_0000051 ?ec .
-    ?ec a obo:OBI_0500026 ;
-        obo:RO_0000058 ?hse_uri .                 # is concretized as (human subject enrollment)
-    ?hse_uri obo:RO_0002234 ?population .         # has output
+    ?ec a obo:OBI_0500026 .                       # eligibility criterion
+    ?hse_uri a obo:OBI_0600004 ;                  # human subject enrollment
+             obo:STATO_0000102 ?ec ;              # executes
+             obo:RO_0002234 ?population .         # has output
     ?population a obo:OBI_0000181 ;               # population
                 obo:RO_0000053 ?quality .         # has characteristic
     OPTIONAL { ?quality rdfs:label ?characteristic_value }
@@ -227,6 +230,8 @@ LIMIT 3
 
 
 CQ6: Which categorical variables does time-chf include, and what are their distributions?
+Note: the graph stores numeric statistics only. The EDA reports class balance as text
+(e.g. "0 -> 55.14%"), so this query returns no rows until frequencies are stored as numbers.
 
 PREFIX obo:  <http://purl.obolibrary.org/obo/>
 PREFIX dc:   <http://purl.org/dc/elements/1.1/>
@@ -254,84 +259,78 @@ LIMIT 3
 
 
 CQ7: Which variables are similar between selected studies (time-chf and gissi-hf)?
-(template: {graph_repo}, {source}, {target} are filled in by the code)
-Each side is aggregated on its own and then joined on the OMOP id. The old version put both
-sides in one GROUP_CONCAT; Oxigraph returns nothing for a GROUP_CONCAT that meets an unbound
-value, so source/target columns came back empty.
+Variables are matched on the OMOP id of their main concept. Each study is aggregated on its own;
+the outer query merges the two rows per OMOP id. COALESCE keeps GROUP_CONCAT from returning
+nothing when one side is unbound (Oxigraph >= 0.4.7). The matcher fills in the two study names.
 
 PREFIX obo:  <http://purl.obolibrary.org/obo/>
 PREFIX sio:  <http://semanticscience.org/resource/>
 PREFIX dc:   <http://purl.org/dc/elements/1.1/>
 PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
 SELECT ?omop_id
-  (COALESCE(?src_lbl, ?tgt_lbl) AS ?code_label)
-  (COALESCE(?src_val, ?tgt_val) AS ?code_value)
-  (?src_de_uris AS ?source_de_uris)
-  (?tgt_de_uris AS ?target_de_uris)
-  (?src_definition AS ?source_definition)
-  (?tgt_definition AS ?target_definition)
-  (?src_domain AS ?source_domain)
-  (?tgt_domain AS ?target_domain)
+  (MAX(COALESCE(?src_lbl, ?tgt_lbl)) AS ?code_label)
+  (MAX(COALESCE(?src_code, ?tgt_code)) AS ?code_value)
+  (GROUP_CONCAT(COALESCE(?src_de_uris, ""); SEPARATOR="") AS ?source_de_uris)
+  (GROUP_CONCAT(COALESCE(?tgt_de_uris, ""); SEPARATOR="") AS ?target_de_uris)
+  (GROUP_CONCAT(COALESCE(?src_definition, ""); SEPARATOR="") AS ?source_definition)
+  (GROUP_CONCAT(COALESCE(?tgt_definition, ""); SEPARATOR="") AS ?target_definition)
+  (GROUP_CONCAT(COALESCE(?src_domain, ""); SEPARATOR="") AS ?source_domain)
+  (GROUP_CONCAT(COALESCE(?tgt_domain, ""); SEPARATOR="") AS ?target_domain)
 WHERE {
   {
-    SELECT DISTINCT ?omop_id WHERE {
-      { GRAPH <{graph_repo}/{source}> { ?de a obo:CMEO_0000009 ; skos:closeMatch/rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?omop_id . } }
-      UNION
-      { GRAPH <{graph_repo}/{target}> { ?de a obo:CMEO_0000009 ; skos:closeMatch/rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?omop_id . } }
+    SELECT ?omop_id (SAMPLE(?lbl) AS ?src_lbl) (SAMPLE(?val) AS ?src_code)
+      (GROUP_CONCAT(DISTINCT STR(?de); SEPARATOR="||") AS ?src_de_uris)
+      (GROUP_CONCAT(DISTINCT ?combined; SEPARATOR="||") AS ?src_definition)
+      (GROUP_CONCAT(DISTINCT ?domain; SEPARATOR="||") AS ?src_domain)
+    WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/time-chf> {
+        ?de a obo:CMEO_0000009 ;                       # data element
+            rdfs:label ?var_label ;
+            dc:identifier ?var ;
+            sio:SIO_000255 ?codeSet .                  # has annotation
+        ?codeSet a obo:IAO_0020020 ;                   # code set
+                 rdf:_1 ?codeNode .                    # first code = the variable's main concept
+        ?codeNode rdfs:label ?lbl ;
+                  obo:STATO_0000129 ?val ;             # has value
+                  obo:IAO_0000219/obo:STATO_0000129 ?omop_id .   # denotes / has value
+        OPTIONAL { ?de sio:SIO_000008/sio:SIO_000255/rdfs:label ?vis_label . }   # visit
+        OPTIONAL { ?de sio:SIO_000255/obo:STATO_0000129 ?domain_val . }          # domain
+        BIND(COALESCE(?domain_val, "") AS ?domain)
+        BIND(CONCAT(?var, ";;", ?var_label, ";;", COALESCE(?vis_label, "N/A")) AS ?combined)
+      }
     }
+    GROUP BY ?omop_id
   }
-  OPTIONAL {
-      SELECT ?omop_id (SAMPLE(?lbl) AS ?src_lbl) (SAMPLE(?val) AS ?src_val)
-        (GROUP_CONCAT(DISTINCT ?de_str; SEPARATOR="||") AS ?src_de_uris)
-        (GROUP_CONCAT(DISTINCT ?combined; SEPARATOR="||") AS ?src_definition)
-        (GROUP_CONCAT(DISTINCT ?dom; SEPARATOR="||") AS ?src_domain)
-      WHERE {
-        GRAPH <{graph_repo}/{source}> {
-          ?de a obo:CMEO_0000009 ;                       # data element
-              rdfs:label ?var_label ;
-              dc:identifier ?var ;
-              skos:closeMatch ?codeSet .
-          ?codeSet rdf:_1 ?codeNode .
-          ?codeNode rdfs:label ?lbl ;
-                    obo:STATO_0000129 ?val ;             # has value
-                    obo:IAO_0000219/obo:STATO_0000129 ?omop_id .
-          OPTIONAL { ?de sio:SIO_000008/skos:closeMatch/rdfs:label ?vis_label . }   # has attribute (visit)
-          OPTIONAL { ?de sio:SIO_000255/obo:STATO_0000129 ?dom_raw . }               # has annotation (domain)
-          BIND(COALESCE(?dom_raw, "") AS ?dom)
-          BIND(CONCAT(?var, ";;", ?var_label, ";;", COALESCE(?vis_label, "N/A")) AS ?combined)
-          BIND(STR(?de) AS ?de_str)
-        }
+  UNION
+  {
+    SELECT ?omop_id (SAMPLE(?lbl) AS ?tgt_lbl) (SAMPLE(?val) AS ?tgt_code)
+      (GROUP_CONCAT(DISTINCT STR(?de); SEPARATOR="||") AS ?tgt_de_uris)
+      (GROUP_CONCAT(DISTINCT ?combined; SEPARATOR="||") AS ?tgt_definition)
+      (GROUP_CONCAT(DISTINCT ?domain; SEPARATOR="||") AS ?tgt_domain)
+    WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/gissi-hf> {
+        ?de a obo:CMEO_0000009 ;                       # data element
+            rdfs:label ?var_label ;
+            dc:identifier ?var ;
+            sio:SIO_000255 ?codeSet .                  # has annotation
+        ?codeSet a obo:IAO_0020020 ;                   # code set
+                 rdf:_1 ?codeNode .                    # first code = the variable's main concept
+        ?codeNode rdfs:label ?lbl ;
+                  obo:STATO_0000129 ?val ;             # has value
+                  obo:IAO_0000219/obo:STATO_0000129 ?omop_id .   # denotes / has value
+        OPTIONAL { ?de sio:SIO_000008/sio:SIO_000255/rdfs:label ?vis_label . }   # visit
+        OPTIONAL { ?de sio:SIO_000255/obo:STATO_0000129 ?domain_val . }          # domain
+        BIND(COALESCE(?domain_val, "") AS ?domain)
+        BIND(CONCAT(?var, ";;", ?var_label, ";;", COALESCE(?vis_label, "N/A")) AS ?combined)
       }
-      GROUP BY ?omop_id
-  }
-  OPTIONAL {
-      SELECT ?omop_id (SAMPLE(?lbl) AS ?tgt_lbl) (SAMPLE(?val) AS ?tgt_val)
-        (GROUP_CONCAT(DISTINCT ?de_str; SEPARATOR="||") AS ?tgt_de_uris)
-        (GROUP_CONCAT(DISTINCT ?combined; SEPARATOR="||") AS ?tgt_definition)
-        (GROUP_CONCAT(DISTINCT ?dom; SEPARATOR="||") AS ?tgt_domain)
-      WHERE {
-        GRAPH <{graph_repo}/{target}> {
-          ?de a obo:CMEO_0000009 ;                       # data element
-              rdfs:label ?var_label ;
-              dc:identifier ?var ;
-              skos:closeMatch ?codeSet .
-          ?codeSet rdf:_1 ?codeNode .
-          ?codeNode rdfs:label ?lbl ;
-                    obo:STATO_0000129 ?val ;             # has value
-                    obo:IAO_0000219/obo:STATO_0000129 ?omop_id .
-          OPTIONAL { ?de sio:SIO_000008/skos:closeMatch/rdfs:label ?vis_label . }   # has attribute (visit)
-          OPTIONAL { ?de sio:SIO_000255/obo:STATO_0000129 ?dom_raw . }               # has annotation (domain)
-          BIND(COALESCE(?dom_raw, "") AS ?dom)
-          BIND(CONCAT(?var, ";;", ?var_label, ";;", COALESCE(?vis_label, "N/A")) AS ?combined)
-          BIND(STR(?de) AS ?de_str)
-        }
-      }
-      GROUP BY ?omop_id
+    }
+    GROUP BY ?omop_id
   }
 }
+GROUP BY ?omop_id
+HAVING (COUNT(?src_lbl) > 0 && COUNT(?tgt_lbl) > 0)        # in both studies; COUNT skips unbound values
 ORDER BY ?omop_id
 
 -----------------------------------------------
@@ -361,33 +360,34 @@ LIMIT 5
 
 
 CQ9: What studies permit data access for research on congestive heart failure, subject to ethics approval?
+DUO permissions and modifiers are data items linked to the study design execution with
+IAO 'is about'; a disease-specific permission is also about the disease concept.
 
 PREFIX obo:  <http://purl.obolibrary.org/obo/>
-PREFIX cmeo: <https://w3id.org/CMEO/>
 PREFIX dc:   <http://purl.org/dc/elements/1.1/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
 SELECT DISTINCT ?study_name
 WHERE {
   GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
-    ?assignment a cmeo:data_use_permission_assignment ;   # KG-local, no ontology class
-                obo:IAO_0000136 ?x_study ;
-                obo:OBI_0000299 ?data_policy , ?data_modifier .
-    ?x_study a obo:OBI_0000471 ;                           # study design execution
-             dc:identifier ?study_name .
-    ?data_policy a obo:DUO_0000007 ;                       # disease specific research
-                 obo:IAO_0000136 ?disease_code .
-    ?data_modifier a obo:DUO_0000021 .                     # ethics approval required
+    ?execution a obo:OBI_0000471 ;                    # study design execution
+               dc:identifier ?study_name .
+    ?data_policy a obo:DUO_0000007 ;                  # disease specific research
+                 obo:IAO_0000136 ?execution , ?disease_code .   # is about
+    ?data_modifier a obo:DUO_0000021 ;                # ethics approval required
+                   obo:IAO_0000136 ?execution .
     OPTIONAL { ?disease_code rdfs:label ?disease_label }
-    OPTIONAL { ?disease_code obo:STATO_0000129 ?disease_value }
-    FILTER(LCASE(STR(?disease_label)) = "congestive heart failure" || STR(?disease_value) = "42343007")
+    OPTIONAL { ?disease_code obo:STATO_0000129 ?disease_value }   # e.g. "snomed:42343007"
+    FILTER(LCASE(STR(?disease_label)) = "congestive heart failure" || STRENDS(STR(?disease_value), ":42343007"))
   }
 }
 ORDER BY ?study_name
 
 
 CQ10: Retrieve variable profile of a group of variables
-(template: {graph_repo}, {source}, {values_str} are filled in by the code)
+Example for three time-chf variables; the matcher fills in the study and the variable names.
+COALESCE keeps GROUP_CONCAT from returning nothing when a category has no OMOP code
+(Oxigraph >= 0.4.7); the empty parts it leaves are skipped when the result is read.
 
 PREFIX obo:  <http://purl.obolibrary.org/obo/>
 PREFIX sio:  <http://semanticscience.org/resource/>
@@ -400,68 +400,76 @@ PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
 SELECT ?identifier
   (SAMPLE(?_stat_label)    AS ?stat_label)
   (SAMPLE(?_unit_label)    AS ?unit_label)
+  (SAMPLE(?_unit_omop_id)  AS ?unit_omop_id)
   (SAMPLE(?_data_type_val) AS ?data_type_val)
   (MAX(?_min_v)            AS ?min_val)
   (MAX(?_max_v)            AS ?max_val)
-  (GROUP_CONCAT(DISTINCT STR(?cat_omop_id); SEPARATOR="||") AS ?cat_omop_ids)
-  (GROUP_CONCAT(DISTINCT ?_catL; SEPARATOR="||") AS ?all_cat_labels)
-  (GROUP_CONCAT(DISTINCT ?_catV; SEPARATOR="||") AS ?all_original_cat_values)
+  (GROUP_CONCAT(DISTINCT COALESCE(STR(?cat_omop_id), ""); SEPARATOR="||") AS ?cat_omop_ids)
+  (GROUP_CONCAT(DISTINCT COALESCE(?_catL, ""); SEPARATOR="||") AS ?all_cat_labels)
+  (GROUP_CONCAT(DISTINCT COALESCE(?_catV, ""); SEPARATOR="||") AS ?all_original_cat_values)
   (SAMPLE(?_ordered_code_labels) AS ?code_label)
   (SAMPLE(?_ordered_code_values) AS ?code_value)
   (SAMPLE(?_ordered_omop_ids) AS ?omop_ids)
 WHERE {
-  GRAPH <{graph_repo}/{source}> {
-    VALUES ?identifier { {values_str} }
-    ?dataElement a obo:CMEO_0000009 ;
+  GRAPH <https://w3id.org/CMEO/graph/time-chf> {
+    VALUES ?identifier { "age" "gender" "nyha_class" }
+    ?dataElement a obo:CMEO_0000009 ;                 # data element
                  dc:identifier ?identifier .
 
-    OPTIONAL { ?dataElement obo:IAO_0000235/obo:STATO_0000129 ?_stat_label . }   # denoted by
+    OPTIONAL { ?dataElement obo:IAO_0000235/obo:STATO_0000129 ?_stat_label . }   # denoted by (statistical type)
 
     OPTIONAL {
-      ?dataElement sio:SIO_000008 ?dt .
-      ?dt a obo:CMEO_0000059 ;                     # data type
+      ?dataElement sio:SIO_000008 ?dt .               # has attribute
+      ?dt a obo:CMEO_0000059 ;                        # data type
           obo:STATO_0000129 ?_data_type_val .
     }
 
     BIND(URI(CONCAT(STR(?dataElement), "/statistic")) AS ?statUri)
-
     OPTIONAL {
       ?statUri obo:BFO_0000051 ?minPart .
-      ?minPart a obo:STATO_0000150 ;               # minimum observed value
+      ?minPart a obo:STATO_0000150 ;                  # minimum observed value
                obo:STATO_0000129 ?_min_v .
     }
     OPTIONAL {
       ?statUri obo:BFO_0000051 ?maxPart .
-      ?maxPart a obo:STATO_0000151 ;               # maximum observed value
+      ?maxPart a obo:STATO_0000151 ;                  # maximum observed value
                obo:STATO_0000129 ?_max_v .
     }
 
-    OPTIONAL { ?dataElement obo:IAO_0000039/skos:closeMatch/obo:STATO_0000129 ?_unit_label . }
-
-    # Categories
+    # Unit: the standard unit concept if annotated, else the unit as written
     OPTIONAL {
-      ?cat_val a obo:OBI_0001930 ;                 # categorical value specification
-               obo:OBI_0001927 ?dataElement ;      # specifies value of
+      ?dataElement obo:IAO_0000039 ?unit_node .       # has measurement unit label
+      OPTIONAL { ?unit_node sio:SIO_000255/obo:STATO_0000129 ?standard_unit . }
+      OPTIONAL { ?unit_node obo:STATO_0000129 ?raw_unit . }
+      OPTIONAL { ?unit_node sio:SIO_000255/obo:IAO_0000219/obo:STATO_0000129 ?_unit_omop_id . }
+      BIND(COALESCE(?standard_unit, ?raw_unit) AS ?_unit_label)
+    }
+
+    # Categories and their concepts
+    OPTIONAL {
+      ?cat_val a obo:OBI_0001930 ;                    # categorical value specification
+               obo:OBI_0001927 ?dataElement ;         # specifies value of
                obo:STATO_0000129 ?_catV .
       OPTIONAL {
-        ?cat_val skos:closeMatch ?cat_code .
+        ?cat_val sio:SIO_000255 ?cat_code .           # has annotation
         ?cat_code a skos:Concept ;
                   rdfs:label ?_catL .
         OPTIONAL { ?cat_code obo:IAO_0000219/obo:STATO_0000129 ?cat_omop_id . }
       }
     }
 
-    # Codes in sequence order
+    # Codes of the variable in code set order (rdf:_1, rdf:_2, ...)
     OPTIONAL {
       SELECT ?dataElement
         (GROUP_CONCAT(?cL; SEPARATOR="||") AS ?_ordered_code_labels)
         (GROUP_CONCAT(?cV; SEPARATOR="||") AS ?_ordered_code_values)
         (GROUP_CONCAT(STR(?omop_id); SEPARATOR="||") AS ?_ordered_omop_ids)
       WHERE {
-        GRAPH <{graph_repo}/{source}> {
+        GRAPH <https://w3id.org/CMEO/graph/time-chf> {
           SELECT ?dataElement ?cL ?cV ?omop_id ?seqNum WHERE {
-            ?dataElement skos:closeMatch ?codeSet .
-            ?codeSet ?seqPred ?codeNode .
+            ?dataElement sio:SIO_000255 ?codeSet .
+            ?codeSet a obo:IAO_0020020 ;              # code set
+                     ?seqPred ?codeNode .
             ?codeNode a skos:Concept ;
                       rdfs:label ?cL ;
                       obo:STATO_0000129 ?cV ;
