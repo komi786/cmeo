@@ -39,6 +39,12 @@ Terms used below
   obo:IAO_0000005    objective specification
   obo:OBI_0500026    eligibility criterion
   obo:OBI_0500027    inclusion criterion
+  obo:OBI_0500028    exclusion criterion
+  obo:PATO_0001415   morbidity (population characteristic)
+  obo:STATO_0000088  number of participants
+  obo:STATO_0000047  count
+  obo:NCIT_C103165   subject visit type
+  obo:CMEO_0000062   study design variable specification
   obo:OBI_0002453    health status inclusion criterion
   obo:OBI_0002555    age group inclusion criterion
   obo:OBI_0002556    minimum age value specification
@@ -486,3 +492,302 @@ WHERE {
 }
 GROUP BY ?identifier
 ORDER BY ?identifier
+
+
+-----------------------------------------------
+
+Merging evaluation
+Questions of the form "which cohorts can be pooled for <disease> patients with <data elements>",
+written as INCLUDE (disease, data elements) and EXCLUDE (data conditions).
+Disease is matched as text in inclusion criteria, population morbidity or objective; data elements are
+matched on the OMOP id of their main concept. The KG holds metadata only, so patient-level conditions
+(e.g. "patients with 2 IL6 values") are answered as an upper bound from the per-variable counts.
+The concept ids and text patterns are the parts the matcher fills in for a new question.
+
+
+CQ11: Which cohorts have HFrEF patients with at least 2 IL6 measurements? Exclude non-longitudinal cohorts.
+INCLUDE disease HFrEF; data element IL6. EXCLUDE cohorts where IL6 is not repeated over time:
+wide format needs IL6 at >= 2 visits; long format (one "visit date" column) needs more IL6 values than
+participants. min_values_per_visit is the most patients that can have IL6 at every visit.
+
+PREFIX obo:  <http://purl.obolibrary.org/obo/>
+PREFIX sio:  <http://semanticscience.org/resource/>
+PREFIX dc:   <http://purl.org/dc/elements/1.1/>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?study_name ?n_participants
+  (COUNT(DISTINCT ?visit) AS ?n_visits)
+  (GROUP_CONCAT(DISTINCT CONCAT(?var, " @ ", ?visit, " (n=", COALESCE(STR(?n_values), "?"), ")"); separator="; ") AS ?il6_variables)
+  (MIN(?n_values) AS ?min_values_per_visit)
+WHERE {
+  GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+    ?design dc:identifier ?study_name ;
+            obo:BFO_0000051 ?prot .
+    ?prot a obo:OBI_0000272 ;
+          obo:BFO_0000051 ?varspec .
+    ?varspec a obo:CMEO_0000062 ;                      # study design variable specification
+             obo:BFO_0000051 ?de .
+    OPTIONAL { ?prot obo:BFO_0000051 ?np .
+               ?np a obo:STATO_0000088 ;               # number of participants
+                   obo:STATO_0000129 ?np_value . }
+    BIND(xsd:integer(?np_value) AS ?n_participants)
+
+    # INCLUDE disease: HFrEF in an inclusion criterion, a population morbidity or the objective
+    FILTER EXISTS {
+      {
+        ?prot obo:BFO_0000051 ?ec .
+        ?ec a obo:OBI_0500026 ;                        # eligibility criterion
+            obo:BFO_0000051 ?inc .
+        ?inc a obo:OBI_0500027 ;                       # inclusion criterion
+             obo:BFO_0000051 ?crit .
+        ?crit obo:STATO_0000129 ?disease_text .
+      } UNION {
+        ?prot obo:BFO_0000051 ?ec .
+        ?enrollment obo:STATO_0000102 ?ec ;            # human subject enrollment executes
+                    obo:RO_0002234 ?population .       # has output
+        ?population obo:RO_0000053 ?morbidity .        # has characteristic
+        ?morbidity a obo:PATO_0001415 ;                # morbidity
+                   obo:STATO_0000129 ?disease_text .
+      } UNION {
+        ?prot obo:BFO_0000051 ?objective .
+        ?objective a obo:IAO_0000005 ;                 # objective specification
+                   obo:STATO_0000129 ?disease_text .
+      }
+      FILTER(REGEX(?disease_text, "hfref|reduced ejection fraction|systolic heart failure|chronic heart failure|lvef ?(<|≤|<=)", "i"))
+    }
+  }
+  GRAPH ?g {
+    ?de a obo:CMEO_0000009 ;                           # data element
+        dc:identifier ?var ;
+        sio:SIO_000255 ?codeSet ;                      # has annotation
+        sio:SIO_000008 ?visit_node .                   # has attribute
+    ?codeSet a obo:IAO_0020020 ;                       # code set
+             rdf:_1 ?main .                            # main concept of the variable
+    ?main rdfs:label ?concept .
+    FILTER(REGEX(?concept, "interleukin[ -]?6|(^|[^a-z])il-?6([^0-9]|$)", "i"))
+    ?visit_node a obo:NCIT_C103165 ;                   # subject visit type
+                obo:STATO_0000129 ?visit .
+    BIND(IRI(CONCAT(STR(?de), "/statistic/count_")) AS ?count_node)
+    OPTIONAL { ?count_node a obo:STATO_0000047 ;       # count of recorded values
+                           obo:STATO_0000129 ?n_values . }
+  }
+}
+GROUP BY ?study_name ?n_participants
+# EXCLUDE non-longitudinal cohorts: IL6 must be measured at >= 2 visits (wide format),
+# or, for a single "visit date" column (long format), have more values than participants
+HAVING (COUNT(DISTINCT ?visit) >= 2 || MIN(?n_values) > MAX(?n_participants))
+ORDER BY ?study_name
+
+
+CQ12: Which cohorts have type 1 diabetes patients aged 18-40?
+INCLUDE disease T1D. EXCLUDE cohorts that exclude T1D, and cohorts whose age range does not overlap 18-40:
+the protocol age criterion is used if present, else the observed min/max of the age variable
+(OMOP 3022304). Cohorts with no age information are excluded, since they cannot be assessed.
+
+PREFIX obo:  <http://purl.obolibrary.org/obo/>
+PREFIX sio:  <http://semanticscience.org/resource/>
+PREFIX dc:   <http://purl.org/dc/elements/1.1/>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?study_name
+  (GROUP_CONCAT(DISTINCT ?disease_text; separator="; ") AS ?matched_disease)
+  (SAMPLE(?criterion_min_age) AS ?protocol_min_age)
+  (SAMPLE(?criterion_max_age) AS ?protocol_max_age)
+  (GROUP_CONCAT(DISTINCT ?age_variable; separator="; ") AS ?age_variables)
+  (MIN(?observed_min_age) AS ?data_min_age)
+  (MAX(?observed_max_age) AS ?data_max_age)
+WHERE {
+  BIND(18 AS ?q_min) BIND(40 AS ?q_max)                    # requested age range
+  GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+    ?design dc:identifier ?study_name ;
+            obo:BFO_0000051 ?prot .
+    ?prot a obo:OBI_0000272 ;
+          obo:BFO_0000051 ?ec .
+    ?ec a obo:OBI_0500026 ;
+        obo:BFO_0000051 ?inc .
+    ?inc a obo:OBI_0500027 .
+
+    # INCLUDE disease: type 1 diabetes in an inclusion criterion or a population morbidity
+    {
+      ?inc obo:BFO_0000051 ?crit .
+      ?crit obo:STATO_0000129 ?disease_text .
+    } UNION {
+      ?enrollment obo:STATO_0000102 ?ec ;
+                  obo:RO_0002234 ?population .
+      ?population obo:RO_0000053 ?morbidity .
+      ?morbidity a obo:PATO_0001415 ;
+                 obo:STATO_0000129 ?disease_text .
+    }
+    FILTER(REGEX(?disease_text, "type (1|i) diabetes|diabetes mellitus type (1|i)|t1dm|insulin.dependent diabetes", "i"))
+
+    # EXCLUDE studies whose exclusion criteria rule type 1 diabetes out (e.g. "type 1 or type 2 diabetes")
+    FILTER NOT EXISTS {
+      ?ec obo:BFO_0000051 ?exc .
+      ?exc a obo:OBI_0500028 ;
+           obo:BFO_0000051 ?exc_crit .
+      ?exc_crit obo:STATO_0000129 ?exc_text .
+      FILTER(REGEX(?exc_text, "type (1|i) diabetes|diabetes mellitus type (1|i)|t1dm", "i"))
+    }
+
+    # Age range from the protocol (age group inclusion criterion), if stated
+    OPTIONAL {
+      ?inc obo:BFO_0000051 ?age_crit .
+      ?age_crit a obo:OBI_0002555 .
+      OPTIONAL { ?age_crit obo:BFO_0000051 ?lo . ?lo a obo:OBI_0002556 ; obo:STATO_0000129 ?criterion_min_age . }
+      OPTIONAL { ?age_crit obo:BFO_0000051 ?hi . ?hi a obo:OBI_0002557 ; obo:STATO_0000129 ?criterion_max_age . }
+    }
+  }
+  # Age range observed in the data (min/max of the age variable), if the variables are in the KG
+  OPTIONAL {
+    GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+      ?prot obo:BFO_0000051 ?varspec .
+      ?varspec a obo:CMEO_0000062 ;                         # study design variable specification
+               obo:BFO_0000051 ?age_de .
+    }
+    GRAPH ?g {
+      ?age_de a obo:CMEO_0000009 ;
+              dc:identifier ?age_variable ;
+              sio:SIO_000255 ?codeSet .
+      ?codeSet a obo:IAO_0020020 ;
+               rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?age_omop .
+      FILTER(STR(?age_omop) = "3022304")                     # OMOP: age
+      OPTIONAL { ?age_de_min a obo:STATO_0000150 ; obo:STATO_0000129 ?observed_min_age .
+                 FILTER(?age_de_min = IRI(CONCAT(STR(?age_de), "/statistic/minimum_value"))) }
+      OPTIONAL { ?age_de_max a obo:STATO_0000151 ; obo:STATO_0000129 ?observed_max_age .
+                 FILTER(?age_de_max = IRI(CONCAT(STR(?age_de), "/statistic/maximum_value"))) }
+    }
+  }
+  # EXCLUDE studies whose age range does not overlap 18-40 (protocol range first, else observed range);
+  # a study with no age information at all is excluded too, as it cannot be assessed
+  BIND(COALESCE(xsd:decimal(?criterion_min_age), xsd:decimal(?observed_min_age)) AS ?lo_age)
+  BIND(COALESCE(xsd:decimal(?criterion_max_age), xsd:decimal(?observed_max_age)) AS ?hi_age)
+  FILTER(BOUND(?lo_age) || BOUND(?hi_age))
+  FILTER(!BOUND(?lo_age) || ?lo_age <= ?q_max)
+  FILTER(!BOUND(?hi_age) || ?hi_age >= ?q_min)
+}
+GROUP BY ?study_name
+ORDER BY ?study_name
+
+
+CQ13: Which cohorts have heart failure patients with COPD who measure BMI and smoking status?
+INCLUDE disease heart failure; comorbidity COPD (as a variable, OMOP 255573, or in the study metadata);
+data elements BMI (OMOP 3038553) and smoking status (OMOP 761009).
+EXCLUDE cohorts whose exclusion criteria rule out COPD.
+
+PREFIX obo:  <http://purl.obolibrary.org/obo/>
+PREFIX sio:  <http://semanticscience.org/resource/>
+PREFIX dc:   <http://purl.org/dc/elements/1.1/>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT ?study_name ?copd_in_metadata ?copd_variables ?bmi_variables ?smoking_variables
+WHERE {
+  # 1. INCLUDE disease: heart failure in an inclusion criterion or a population morbidity;
+  #    EXCLUDE studies whose exclusion criteria rule out COPD
+  {
+    SELECT DISTINCT ?study_name WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+        ?design dc:identifier ?study_name ;
+                obo:BFO_0000051 ?prot .
+        ?prot a obo:OBI_0000272 ;
+              obo:BFO_0000051 ?ec .
+        ?ec a obo:OBI_0500026 .
+        {
+          ?ec obo:BFO_0000051 ?inc .
+          ?inc a obo:OBI_0500027 ;                      # inclusion criterion
+               obo:BFO_0000051 ?crit .
+          ?crit obo:STATO_0000129 ?hf_text .
+        } UNION {
+          ?enrollment obo:STATO_0000102 ?ec ;
+                      obo:RO_0002234 ?population .
+          ?population obo:RO_0000053 ?morbidity .
+          ?morbidity a obo:PATO_0001415 ;               # morbidity
+                     obo:STATO_0000129 ?hf_text .
+        }
+        FILTER(REGEX(?hf_text, "heart failure|hfref|hfpef|(^|[^a-z])chf([^a-z]|$)", "i"))
+        FILTER NOT EXISTS {
+          ?ec obo:BFO_0000051 ?exc .
+          ?exc a obo:OBI_0500028 ;                      # exclusion criterion
+               obo:BFO_0000051 ?exc_crit .
+          ?exc_crit obo:STATO_0000129 ?exc_text .
+          FILTER(REGEX(?exc_text, "copd|chronic obstructive|severe (pulmonary|lung) disease", "i"))
+        }
+      }
+    }
+  }
+  # 2. INCLUDE data elements: BMI and smoking status must both be measured
+  {
+    SELECT ?study_name (GROUP_CONCAT(DISTINCT ?var; separator="; ") AS ?bmi_variables) WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+        ?design dc:identifier ?study_name ;
+                obo:BFO_0000051/obo:BFO_0000051 ?varspec .
+        ?varspec a obo:CMEO_0000062 ;
+                 obo:BFO_0000051 ?de .
+      }
+      GRAPH ?g {
+        ?de dc:identifier ?var ;
+            sio:SIO_000255/rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?omop_id .
+        FILTER(STR(?omop_id) = "3038553")              # OMOP: body mass index
+      }
+    } GROUP BY ?study_name
+  }
+  {
+    SELECT ?study_name (GROUP_CONCAT(DISTINCT ?var; separator="; ") AS ?smoking_variables) WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+        ?design dc:identifier ?study_name ;
+                obo:BFO_0000051/obo:BFO_0000051 ?varspec .
+        ?varspec a obo:CMEO_0000062 ;
+                 obo:BFO_0000051 ?de .
+      }
+      GRAPH ?g {
+        ?de dc:identifier ?var ;
+            sio:SIO_000255/rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?omop_id .
+        FILTER(STR(?omop_id) = "761009")               # OMOP: smoking assessment
+      }
+    } GROUP BY ?study_name
+  }
+  # 3. Comorbidity COPD: recorded as a variable (so the COPD patients can be selected),
+  #    or the whole population has COPD according to the study metadata
+  OPTIONAL {
+    SELECT ?study_name (GROUP_CONCAT(DISTINCT ?var; separator="; ") AS ?copd_variables) WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+        ?design dc:identifier ?study_name ;
+                obo:BFO_0000051/obo:BFO_0000051 ?varspec .
+        ?varspec a obo:CMEO_0000062 ;
+                 obo:BFO_0000051 ?de .
+      }
+      GRAPH ?g {
+        ?de dc:identifier ?var ;
+            sio:SIO_000255/rdf:_1/obo:IAO_0000219/obo:STATO_0000129 ?omop_id .
+        FILTER(STR(?omop_id) = "255573")               # OMOP: chronic obstructive lung disease
+      }
+    } GROUP BY ?study_name
+  }
+  OPTIONAL {
+    SELECT ?study_name (GROUP_CONCAT(DISTINCT ?copd_text; separator="; ") AS ?copd_in_metadata) WHERE {
+      GRAPH <https://w3id.org/CMEO/graph/studies_metadata> {
+        ?design dc:identifier ?study_name ;
+                obo:BFO_0000051 ?prot .
+        ?prot obo:BFO_0000051 ?ec .
+        ?ec a obo:OBI_0500026 .
+        {
+          ?ec obo:BFO_0000051 ?inc .
+          ?inc a obo:OBI_0500027 ;
+               obo:BFO_0000051 ?crit .
+          ?crit obo:STATO_0000129 ?copd_text .
+        } UNION {
+          ?enrollment obo:STATO_0000102 ?ec ;
+                      obo:RO_0002234/obo:RO_0000053 ?morbidity .
+          ?morbidity a obo:PATO_0001415 ;
+                     obo:STATO_0000129 ?copd_text .
+        }
+        FILTER(REGEX(?copd_text, "copd|chronic obstructive", "i"))
+      }
+    } GROUP BY ?study_name
+  }
+  FILTER(BOUND(?copd_variables) || BOUND(?copd_in_metadata))
+}
+ORDER BY ?study_name
